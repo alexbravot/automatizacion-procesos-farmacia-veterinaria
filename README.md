@@ -2,7 +2,7 @@
 
 Demo del sistema que diseñé para una tienda de mascotas en Lima. Convierte tareas que se repetían a diario en herramientas que cualquier persona del equipo puede usar.
 
-**Pruébalo:** abre `index.html` con doble clic. No hay que instalar nada.
+**[Probar la demo en línea](https://alexbravot.github.io/automatizacion-procesos-farmacia-veterinaria/)**. No hay que instalar nada. Si descargas el proyecto, también puedes abrir `index.html` con doble clic.
 
 ![Pantalla del pedido con datos inventados](docs/captura.jpg)
 
