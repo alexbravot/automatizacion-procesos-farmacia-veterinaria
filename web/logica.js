@@ -1,0 +1,131 @@
+// Las mismas reglas que automatizacion/pedidos.py y cruce_caja.py, para usarlas desde el navegador.
+// El dinero va en céntimos enteros.
+const SEMANAS = 12, DIAS_HISTORIAL = SEMANAS * 7;
+const suma = (xs) => xs.reduce((a, b) => a + b, 0);
+const techo = (a, b) => Math.ceil(a / b);
+const comparar = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+function numero(texto, campo, linea) {
+  const t = String(texto ?? "").trim().replace(",", ".");
+  const n = Number(t);
+  if (t === "" || !Number.isFinite(n)) throw new Error(`Fila ${linea}: «${campo}» debe ser un número y dice «${texto ?? ""}».`);
+  return n;
+}
+
+function leerCSV(texto, columnas) {
+  const lineas = texto.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
+  if (lineas.length < 2) throw new Error("El archivo no tiene filas con datos.");
+  const sep = lineas[0].includes(";") ? ";" : ",";
+  const cabecera = lineas[0].split(sep).map((c) => c.trim().toLowerCase());
+  const faltan = columnas.filter((c) => !cabecera.includes(c));
+  if (faltan.length) throw new Error("Faltan estas columnas: " + faltan.join(", ") + ".");
+  return lineas.slice(1).map((l, i) => {
+    const partes = l.split(sep);
+    if (partes.length !== cabecera.length) {
+      throw new Error(`Fila ${i + 2}: tiene ${partes.length} columnas y deberían ser ${cabecera.length}. Revisa que ningún texto lleve «${sep}».`);
+    }
+    return { ...Object.fromEntries(cabecera.map((c, j) => [c, partes[j].trim()])), _linea: i + 2 };
+  });
+}
+
+function leerProductos(texto) {
+  const semanas = Array.from({ length: SEMANAS }, (_, i) => `s${i + 1}`);
+  const filas = leerCSV(texto, ["codigo", "producto", "proveedor", "stock", "costo", "precio", "unid_caja", ...semanas]);
+  const vistos = new Set();
+  return filas.map((f) => {
+    if (vistos.has(f.codigo)) throw new Error(`Fila ${f._linea}: el código «${f.codigo}» está repetido.`);
+    vistos.add(f.codigo);
+    return {
+      codigo: f.codigo, producto: f.producto, proveedor: f.proveedor,
+      stock: Math.trunc(numero(f.stock, "stock", f._linea)),
+      costo: Math.round(numero(f.costo, "costo", f._linea) * 100),
+      precio: Math.round(numero(f.precio, "precio", f._linea) * 100),
+      caja: Math.max(1, Math.trunc(numero(f.unid_caja, "unid_caja", f._linea))),
+      ventas: semanas.map((s) => numero(f[s], s, f._linea)),
+    };
+  });
+}
+
+function clasificarABC(productos) {
+  const valor = new Map(productos.map((p) => [p.codigo, suma(p.ventas) * p.precio]));
+  const total = suma([...valor.values()]);
+  const clases = {};
+  let acumulado = 0;
+  for (const [codigo, v] of [...valor].sort((a, b) => b[1] - a[1] || comparar(a[0], b[0]))) {
+    clases[codigo] = v > 0 && acumulado * 100 < 80 * total ? "A" : v > 0 && acumulado * 100 < 95 * total ? "B" : "C";
+    acumulado += v;
+  }
+  return clases;
+}
+
+function diasDeStock(p) {
+  const total = suma(p.ventas);
+  return total ? (Math.max(p.stock, 0) * DIAS_HISTORIAL) / total : null;
+}
+
+function cantidadAPedir(p, dias) {
+  const semanas = p.ventas.filter((v) => v > 0).length;
+  const stock = Math.max(p.stock, 0);
+  if (semanas >= 4) {
+    const objetivo = techo(suma(p.ventas) * dias, DIAS_HISTORIAL);
+    if (stock >= objetivo) return [0, "Alcanza el stock"];
+    return [techo(objetivo - stock, p.caja) * p.caja, `Vendió en ${semanas} de 12 semanas`];
+  }
+  if (semanas >= 2) {
+    if (stock > 0) return [0, "Rota poco y todavía queda"];
+    return [p.caja, `Rota poco (${semanas} de 12 semanas) y está en 0`];
+  }
+  return [0, "Casi no se vende"];
+}
+
+function armarPedido(productos, tope, dias) {
+  const clases = clasificarABC(productos);
+  const candidatos = [], sinPedir = [];
+  for (const p of productos) {
+    let [cantidad, motivo] = cantidadAPedir(p, dias);
+    if (p.stock < 0) motivo += " · stock negativo: contar";
+    const fila = { ...p, clase: clases[p.codigo], cantidad, motivo, importe: cantidad * p.costo, dias: diasDeStock(p) };
+    (cantidad ? candidatos : sinPedir).push(fila);
+  }
+  candidatos.sort((a, b) => comparar(a.clase, b.clase) || a.dias - b.dias || comparar(a.codigo, b.codigo));
+  const pedido = [], postergado = [];
+  let total = 0;
+  for (const f of candidatos) {
+    if (total + f.importe <= tope) { pedido.push(f); total += f.importe; } else postergado.push(f);
+  }
+  return { pedido, postergado, sinPedir, total };
+}
+
+function mensajeProveedor(proveedor, filas) {
+  const lineas = filas.map((f) => f.caja > 1
+    ? `• ${f.producto}: ${f.cantidad / f.caja} caja(s) x ${f.caja}`
+    : `• ${f.producto}: ${f.cantidad} unid.`);
+  return [`Hola, este es el pedido para ${proveedor}:`, "", ...lineas, "", "¿Me confirmas stock y fecha de entrega? Gracias."].join("\n");
+}
+
+function leerMovimientos(texto) {
+  return leerCSV(texto, ["id", "hora", "monto"]).map((f) => {
+    const h = /^(\d{1,2}):(\d{2})$/.exec(f.hora);
+    if (!h) throw new Error(`Fila ${f._linea}: la hora debe ser como 14:35 y dice «${f.hora}».`);
+    return { id: f.id, hora: f.hora, min: +h[1] * 60 + +h[2], monto: Math.round(numero(f.monto, "monto", f._linea) * 100) };
+  });
+}
+
+function emparejar(ventas, pagos, condicion) {
+  const pares = [];
+  ventas.forEach((v, i) => pagos.forEach((p, j) => { if (condicion(v, p)) pares.push([Math.abs(v.min - p.min), i, j]); }));
+  pares.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  const usadas = new Set(), usados = new Set(), unidos = [];
+  for (const [, i, j] of pares) {
+    if (usadas.has(i) || usados.has(j)) continue;
+    usadas.add(i); usados.add(j); unidos.push([ventas[i], pagos[j]]);
+  }
+  return [unidos, ventas.filter((_, i) => !usadas.has(i)), pagos.filter((_, j) => !usados.has(j))];
+}
+
+function cruzarCaja(ventas, pagos, ventana = 60, ventanaError = 10) {
+  const cerca = (v, p, m) => Math.abs(v.min - p.min) <= m;
+  const [ok, v1, p1] = emparejar(ventas, pagos, (v, p) => v.monto === p.monto && cerca(v, p, ventana));
+  const [montoDistinto, ventaSinPago, pagoSinVenta] = emparejar(v1, p1, (v, p) => cerca(v, p, ventanaError));
+  return { ok, montoDistinto, ventaSinPago, pagoSinVenta };
+}
