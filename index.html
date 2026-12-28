@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asistente de pedidos y caja</title>
+<style>
+  :root { --tinta:#1d2b2a; --suave:#5b6b69; --linea:#d5dedc; --fondo:#f3f6f5; --papel:#fff; --verde:#0f6b5c; --aviso:#9a4a00; --aviso-f:#fff3e3; }
+  * { box-sizing:border-box }
+  body { margin:0; font:16px/1.5 "Segoe UI",system-ui,sans-serif; color:var(--tinta); background:var(--fondo) }
+  main, header > div { max-width:1000px; margin:0 auto; padding:0 20px }
+  header { background:var(--verde); color:#fff; padding:28px 0 0 }
+  h1 { margin:0; font-size:1.7rem; line-height:1.2 }
+  header p { margin:6px 0 20px; max-width:62ch }
+  h2 { font-size:1.15rem; margin:28px 0 8px }
+  h3 { font-size:1rem; margin:0 }
+  nav { display:flex; gap:4px }
+  nav button { background:transparent; color:#fff; border:0; border-radius:6px 6px 0 0; padding:10px 16px; font:inherit; cursor:pointer }
+  nav button[aria-selected=true] { background:var(--fondo); color:var(--tinta); font-weight:600 }
+  .controles { display:flex; flex-wrap:wrap; gap:16px; align-items:end; margin-top:24px }
+  label { display:block; max-width:100%; font-size:.9rem; color:var(--suave) }
+  input[type=number], input[type=file] { display:block; font:inherit; color:var(--tinta); margin-top:4px; padding:7px 9px; border:1px solid #9fb0ad; border-radius:6px; background:var(--papel); max-width:100% }
+  input[type=number] { width:130px }
+  .boton { font:inherit; padding:8px 14px; border-radius:6px; border:1px solid var(--verde); background:var(--papel); color:var(--verde); cursor:pointer }
+  .boton.lleno { background:var(--verde); color:#fff }
+  .boton:disabled { opacity:.5; cursor:not-allowed }
+  :focus-visible { outline:3px solid #e8a13a; outline-offset:2px }
+  .resumen { margin:22px 0 0; font-size:1.1rem }
+  .bloque { background:var(--papel); border:1px solid var(--linea); border-radius:8px; margin:14px 0; overflow:hidden }
+  .cab { display:flex; flex-wrap:wrap; gap:8px 16px; justify-content:space-between; align-items:center; padding:12px 14px }
+  .tabla { overflow-x:auto }
+  table { width:100%; border-collapse:collapse; font-size:.94rem }
+  th, td { text-align:left; padding:8px 14px; border-top:1px solid var(--linea); vertical-align:top }
+  th { font-weight:600; color:var(--suave); font-size:.85rem }
+  .num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums }
+  .aviso { background:var(--aviso-f); color:var(--aviso); border-radius:8px; padding:10px 14px; margin:14px 0 }
+  .aprobar { display:flex; gap:10px; align-items:flex-start; color:var(--tinta); font-size:1rem; margin:16px 0 }
+  .aprobar input { width:20px; height:20px; margin:2px 0 0; flex:none }
+  details { margin:14px 0 } summary { cursor:pointer; font-weight:600 }
+  footer { color:var(--suave); font-size:.9rem; padding:28px 0 40px }
+  [hidden] { display:none !important }
+</style>
+</head>
+<body>
+<header><div>
+  <h1>Asistente de pedidos y caja</h1>
+  <p>Prepara el pedido a proveedores y cruza la caja con los pagos digitales. Los datos de ejemplo son inventados; si subes un archivo, se procesa en tu navegador y no se envía a ningún lado.</p>
+  <nav role="tablist" aria-label="Herramientas">
+    <button role="tab" id="t-pedido" aria-controls="pedido" aria-selected="true">Pedido</button>
+    <button role="tab" id="t-caja" aria-controls="caja" aria-selected="false">Cruce de caja</button>
+  </nav>
+</div></header>
+<main>
+  <section id="pedido" role="tabpanel" aria-labelledby="t-pedido">
+    <div class="controles">
+      <label>Dinero disponible (S/)<input type="number" id="tope" min="0" step="50" value="1800"></label>
+      <label>Días que debe cubrir<input type="number" id="dias" min="1" max="60" value="14"></label>
+      <label>Tus productos (CSV)<input type="file" id="f-productos" accept=".csv,text/csv"></label>
+      <button class="boton" id="plantilla">Descargar plantilla</button>
+    </div>
+    <div id="error-pedido" class="aviso" role="alert" hidden></div>
+    <div id="r-pedido"></div>
+  </section>
+  <section id="caja" role="tabpanel" aria-labelledby="t-caja" hidden>
+    <div class="controles">
+      <label>Ventas en caja (CSV)<input type="file" id="f-ventas" accept=".csv,text/csv"></label>
+      <label>Pagos recibidos (CSV)<input type="file" id="f-pagos" accept=".csv,text/csv"></label>
+    </div>
+    <p>Los dos archivos llevan las columnas <b>id</b>, <b>hora</b> (14:35) y <b>monto</b>.</p>
+    <div id="error-caja" class="aviso" role="alert" hidden></div>
+    <div id="r-caja" aria-live="polite"></div>
+  </section>
+  <footer>Demo con datos inventados. Las reglas y las pruebas están en el repositorio.</footer>
+</main>
+<script src="web/datos_demo.js"></script>
+<script src="web/logica.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const soles = (c) => "S/ " + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// Todo texto entra como texto, nunca como HTML: los archivos los sube el usuario.
+function el(tag, props = {}, ...hijos) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...hijos.filter((h) => h != null));
+  return e;
+}
+function tabla(columnas, filas) {
+  const clase = (i) => (columnas[i].startsWith("#") ? "num" : "");
+  return el("div", { className: "tabla" }, el("table", {},
+    el("thead", {}, el("tr", {}, ...columnas.map((c, i) => el("th", { className: clase(i), scope: "col", textContent: c.replace("#", "") })))),
+    el("tbody", {}, ...filas.map((f) => el("tr", {}, ...f.map((v, i) => el("td", { className: clase(i), textContent: v })))))));
+}
+function conError(idError, idSalida, fn) {
+  $(idError).hidden = true;
+  try { fn(); } catch (e) {
+    $(idError).textContent = e.message; $(idError).hidden = false; $(idSalida).replaceChildren();
+  }
+}
+
+let productos = DATOS_DEMO.productos;
+
+function verPedido() {
+  conError("error-pedido", "r-pedido", () => {
+    const tope = Number($("tope").value), dias = Number($("dias").value);
+    if ($("tope").value === "" || tope < 0) throw new Error("Escribe cuánto dinero hay disponible.");
+    if (!Number.isInteger(dias) || dias < 1 || dias > 60) throw new Error("Los días deben ser un número entero entre 1 y 60.");
+    const r = armarPedido(leerProductos(productos), Math.round(tope * 100), dias);
+    const salida = [el("p", { className: "resumen" }, "El pedido suma ", el("b", { textContent: soles(r.total) }), ` de ${soles(Math.round(tope * 100))} disponibles.`)];
+    if (r.postergado.length) {
+      salida.push(el("div", { className: "aviso" }, el("b", { textContent: "No alcanzó el dinero para: " }),
+        r.postergado.map((f) => `${f.producto} (${soles(f.importe)})`).join(", ") + "."));
+    }
+    const botones = [];
+    const check = el("input", { type: "checkbox" });
+    check.onchange = () => botones.forEach((b) => (b.disabled = !check.checked));
+    if (r.pedido.length) salida.push(el("label", { className: "aprobar" }, check, "Revisé las cantidades y apruebo el pedido. Sin esto no se puede copiar el mensaje para el proveedor."));
+    for (const prov of [...new Set(r.pedido.map((f) => f.proveedor))].sort()) {
+      const filas = r.pedido.filter((f) => f.proveedor === prov);
+      const boton = el("button", { className: "boton lleno", textContent: "Copiar mensaje", disabled: true });
+      boton.setAttribute("aria-label", "Copiar mensaje para " + prov);
+      boton.onclick = async () => {
+        const texto = mensajeProveedor(prov, filas);
+        try { await navigator.clipboard.writeText(texto); boton.textContent = "Copiado"; }
+        catch { prompt("Copia el mensaje:", texto); }
+        setTimeout(() => (boton.textContent = "Copiar mensaje"), 2000);
+      };
+      botones.push(boton);
+      salida.push(el("div", { className: "bloque" },
+        el("div", { className: "cab" }, el("h3", { textContent: `${prov}: ${soles(suma(filas.map((f) => f.importe)))}` }), boton),
+        tabla(["Producto", "Clase", "#Stock", "#Pedir", "#Importe", "Por qué"],
+          filas.map((f) => [f.producto, f.clase, f.stock, f.cantidad, soles(f.importe), f.motivo]))));
+    }
+    salida.push(el("details", {}, el("summary", { textContent: `No hace falta pedir (${r.sinPedir.length})` }),
+      el("div", { className: "bloque" }, tabla(["Producto", "#Stock", "Por qué"], r.sinPedir.map((f) => [f.producto, f.stock, f.motivo])))));
+    salida.push(el("details", {}, el("summary", { textContent: "Cómo decide" }),
+      el("p", { textContent: "Repone lo que se vendió en 4 o más de las últimas 12 semanas. Si se vendió en 2 o 3, pide el mínimo solo cuando está en 0. Con menos, no pide. Redondea a caja completa y, si el dinero no alcanza, va primero lo que más vende (A, luego B y C) y lo que se acaba antes. Con lo que sobra, agrega los productos siguientes que todavía entren." })));
+    $("r-pedido").replaceChildren(...salida);
+  });
+}
+
+let ventas = DATOS_DEMO.ventas_caja, pagos = DATOS_DEMO.pagos_billetera, subidos = new Set();
+
+function verCaja() {
+  conError("error-caja", "r-caja", () => {
+    if (subidos.size === 1) throw new Error("Falta el otro archivo: sube las ventas y los pagos del mismo día.");
+    const v = leerMovimientos(ventas), p = leerMovimientos(pagos), r = cruzarCaja(v, p);
+    const tv = suma(v.map((x) => x.monto)), tp = suma(p.map((x) => x.monto));
+    const casos = [
+      ...r.montoDistinto.map(([a, b]) => ["Monto distinto", `${a.id} y ${b.id}`, a.hora, soles(a.monto), soles(b.monto)]),
+      ...r.ventaSinPago.map((a) => ["Venta sin pago", a.id, a.hora, soles(a.monto), "—"]),
+      ...r.pagoSinVenta.map((b) => ["Pago sin venta", b.id, b.hora, "—", soles(b.monto)]),
+    ];
+    $("r-caja").replaceChildren(
+      el("p", { className: "resumen", textContent: `Coinciden ${r.ok.length} de ${v.length} ventas. Caja: ${soles(tv)}. Pagos: ${soles(tp)}. Diferencia: ${soles(Math.abs(tv - tp))}.` }),
+      casos.length
+        ? el("div", { className: "bloque" }, el("div", { className: "cab" }, el("h3", { textContent: `Por revisar: ${casos.length}` })), tabla(["Qué pasó", "Registro", "Hora", "#En caja", "#Recibido"], casos))
+        : el("p", { textContent: "Todo cuadra. No hay nada por revisar." }));
+  });
+}
+
+const alSubir = (id, usar) => ($(id).onchange = async (e) => { const f = e.target.files[0]; if (f) usar(await f.text()); });
+alSubir("f-productos", (t) => { productos = t; verPedido(); });
+alSubir("f-ventas", (t) => { ventas = t; subidos.add("v"); verCaja(); });
+alSubir("f-pagos", (t) => { pagos = t; subidos.add("p"); verCaja(); });
+$("tope").oninput = $("dias").oninput = verPedido;
+$("plantilla").onclick = () => {
+  const url = URL.createObjectURL(new Blob(["\uFEFF" + DATOS_DEMO.productos], { type: "text/csv" }));
+  el("a", { href: url, download: "plantilla_productos.csv" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+for (const n of ["pedido", "caja"]) $("t-" + n).onclick = () => {
+  for (const m of ["pedido", "caja"]) { $(m).hidden = m !== n; $("t-" + m).setAttribute("aria-selected", m === n); }
+};
+verPedido(); verCaja();
+</script>
+</body>
+</html>
