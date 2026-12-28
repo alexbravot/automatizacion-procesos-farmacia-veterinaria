@@ -1,4 +1,4 @@
-// Las mismas reglas que automatizacion/pedidos.py y cruce_caja.py, para usarlas desde el navegador.
+// Las mismas reglas que los módulos de automatizacion/, para usarlas desde el navegador.
 // El dinero va en céntimos enteros.
 const SEMANAS = 12, DIAS_HISTORIAL = SEMANAS * 7;
 const suma = (xs) => xs.reduce((a, b) => a + b, 0);
@@ -128,4 +128,89 @@ function cruzarCaja(ventas, pagos, ventana = 60, ventanaError = 10) {
   const [ok, v1, p1] = emparejar(ventas, pagos, (v, p) => v.monto === p.monto && cerca(v, p, ventana));
   const [montoDistinto, ventaSinPago, pagoSinVenta] = emparejar(v1, p1, (v, p) => cerca(v, p, ventanaError));
   return { ok, montoDistinto, ventaSinPago, pagoSinVenta };
+}
+
+function porAgotarse(productos, diasAviso) {
+  const clases = clasificarABC(productos);
+  return productos
+    .map((p) => ({ ...p, clase: clases[p.codigo], dias: diasDeStock(p), semanas: p.ventas.filter((v) => v > 0).length }))
+    .filter((p) => p.semanas >= 4 && p.clase !== "C" && p.dias <= diasAviso)
+    .sort((a, b) => comparar(a.clase, b.clase) || a.dias - b.dias || comparar(a.codigo, b.codigo));
+}
+
+const margen = (precio, costo) => (precio - costo) / precio;
+
+function analizarPrecio(p, competencia, piso) {
+  const actual = margen(p.precio, p.costo), min = Math.min(...competencia), max = Math.max(...competencia);
+  let propuesto = p.precio, accion;
+  if (p.precio > max) accion = "Revisar: somos los más caros";
+  else if (actual >= piso) accion = "Mantener";
+  else if (p.precio < min) {
+    // Se sube lo justo: hasta el piso de margen, sin pasar al competidor más barato.
+    propuesto = Math.min(techo(p.costo * 100, Math.round((1 - piso) * 100)), min);
+    accion = "Subir";
+  } else accion = "Negociar el costo con el proveedor";
+  return { producto: p.producto, precio: p.precio, propuesto, margen: actual, margenNuevo: margen(propuesto, p.costo), min, max, accion };
+}
+
+function compararPrecios(productos, texto, piso) {
+  const porCodigo = new Map();
+  for (const f of leerCSV(texto, ["codigo", "tienda", "precio"])) {
+    if (!porCodigo.has(f.codigo)) porCodigo.set(f.codigo, []);
+    porCodigo.get(f.codigo).push(Math.round(numero(f.precio, "precio", f._linea) * 100));
+  }
+  return productos.filter((p) => porCodigo.has(p.codigo)).map((p) => {
+    if (p.precio <= 0) throw new Error(`«${p.producto}» no tiene precio de venta.`);
+    return analizarPrecio(p, porCodigo.get(p.codigo), piso);
+  });
+}
+
+// Las fechas van como texto AAAA-MM-DD: así se comparan bien y no dependen de la zona horaria.
+const HORAS = ["10:00", "13:00", "16:00", "19:00"];
+const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+const sumarDias = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const fechaCorta = (iso) => `${DIAS[new Date(iso + "T00:00:00Z").getUTCDay()]} ${iso.slice(8)}/${iso.slice(5, 7)}`;
+
+function fechaValida(texto, campo, linea) {
+  const ok = /^\d{4}-\d{2}-\d{2}$/.test(texto) && !Number.isNaN(Date.parse(texto + "T00:00:00Z")) && sumarDias(texto, 0) === texto;
+  if (!ok) throw new Error(`Fila ${linea}: «${campo}» debe ser una fecha como 2027-01-04 y dice «${texto}».`);
+  return texto;
+}
+
+function leerPiezas(texto) {
+  return leerCSV(texto, ["id", "pieza", "codigo", "precio", "desde", "hasta", "veces"]).map((f) => ({
+    id: f.id, pieza: f.pieza, codigo: f.codigo,
+    precio: f.precio ? Math.round(numero(f.precio, "precio", f._linea) * 100) : null,
+    desde: fechaValida(f.desde, "desde", f._linea), hasta: fechaValida(f.hasta, "hasta", f._linea),
+    veces: Math.trunc(numero(f.veces, "veces", f._linea)),
+  }));
+}
+
+function motivoParaNoPublicar(pieza, productos, inicio, fin) {
+  if (pieza.hasta < inicio) return "Vencida: retirar";
+  if (pieza.desde > fin) return "Todavía no empieza";
+  if (!pieza.codigo) return null;
+  const producto = productos.get(pieza.codigo);
+  if (!producto) return "El producto no está en la lista";
+  if (producto.stock <= 0) return "Producto agotado";
+  if (pieza.precio !== null && pieza.precio !== producto.precio) return "El precio no coincide con el de caja";
+  return null;
+}
+
+function planificarRedes(piezas, productos, inicio, maximo) {
+  const porCodigo = new Map(productos.map((p) => [p.codigo, p]));
+  const fechas = Array.from({ length: 7 }, (_, i) => sumarDias(inicio, i));
+  const dias = new Map(fechas.map((f) => [f, []]));
+  const fuera = [], incompletas = [];
+  for (const p of [...piezas].sort((a, b) => comparar(a.hasta, b.hasta) || comparar(a.id, b.id))) {
+    const motivo = motivoParaNoPublicar(p, porCodigo, fechas[0], fechas[6]);
+    if (motivo) { fuera.push([p, motivo]); continue; }
+    const elegidos = fechas
+      .filter((f) => p.desde <= f && f <= p.hasta && dias.get(f).length < maximo)
+      .sort((a, b) => dias.get(a).length - dias.get(b).length || comparar(a, b))
+      .slice(0, Math.max(0, p.veces));
+    elegidos.forEach((f) => dias.get(f).push(p));
+    if (elegidos.length < p.veces) incompletas.push([p, elegidos.length]);
+  }
+  return { calendario: fechas.flatMap((f) => dias.get(f).map((p, i) => [f, HORAS[i], p])), fuera, incompletas };
 }
