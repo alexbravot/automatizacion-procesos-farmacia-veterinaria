@@ -7,7 +7,7 @@ El sistema real usa agentes de IA (Claude Code). Cada uno tiene un área, unas r
 | Coordinación | Revisa cada tarde que las tareas del día se hayan cumplido y avisa lo que falta | Cambiar reglas |
 | Compras | Prepara los borradores de pedido y alerta de productos por agotarse | Enviar un pedido a un proveedor |
 | Contabilidad | Avisa las facturas por vencer, cruza la caja y revisa costos | Cambiar precios o stock en el sistema |
-| Marketing | Compara precios, prepara piezas y revisa la web | Publicar una pieza o cambiar un precio |
+| Marketing | Compara precios, prepara piezas, arma el calendario de redes y revisa la web | Publicar una pieza o cambiar un precio |
 | Recursos humanos | Prepara avisos y ordena postulaciones | Publicar un aviso o contactar a alguien |
 
 ## Reglas que comparten
