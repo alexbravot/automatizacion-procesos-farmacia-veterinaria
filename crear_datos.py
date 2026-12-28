@@ -62,6 +62,20 @@ def main():
         ["P013", "Tienda X", "34.90"], ["P013", "Tienda Y", "36.50"],
     ])
 
+    guardar("piezas.csv", ["id", "pieza", "codigo", "precio", "desde", "hasta", "veces"], [
+        ["R01", "Verano sin pulgas: pipeta 10-20 kg", "P013", "38.90", "2027-01-01", "2027-01-31", 3],
+        ["R02", "Primer mes en casa: alimento cachorro", "P003", "92.00", "2027-01-04", "2027-01-08", 3],
+        ["R03", "Gato feliz: alimento 3 kg", "P004", "52.90", "2027-01-01", "2027-01-20", 2],
+        ["R04", "Promo de Navidad", "", "", "2026-12-15", "2027-01-01", 2],
+        ["R05", "Baño fresco: shampoo de avena", "P011", "27.90", "2027-01-01", "2027-01-31", 2],
+        ["R06", "Consejo: agua fresca todo el día", "", "", "2027-01-01", "2027-02-28", 4],
+        ["R07", "Lata de atún para gato", "P007", "4.90", "2027-01-04", "2027-01-06", 2],
+        ["R08", "Paseo seguro: correa de nylon", "P017", "18.90", "2027-01-06", "2027-01-10", 2],
+        ["R09", "Especial de febrero para gatos", "", "", "2027-02-15", "2027-02-20", 1],
+        ["R10", "Arena sanitaria 10 kg", "P010", "32.90", "2027-01-08", "2027-01-10", 3],
+        ["R11", "Humor: el perro que huye del baño", "", "", "2027-01-01", "2027-01-31", 1],
+    ])
+
     ventas, pagos, minuto = [], [], 9 * 60 + 5
     for i in range(1, 25):
         minuto += random.randint(8, 32)
@@ -82,7 +96,7 @@ def main():
 
     # La página usa los mismos datos, incluidos en un .js para que abra con doble clic.
     textos = {n: (RAIZ / "datos" / f"{n}.csv").read_text(encoding="utf-8")
-              for n in ("productos", "ventas_caja", "pagos_billetera")}
+              for n in ("productos", "competencia", "piezas", "ventas_caja", "pagos_billetera")}
     (RAIZ / "web").mkdir(exist_ok=True)
     (RAIZ / "web" / "datos_demo.js").write_text(
         "// Generado por crear_datos.py. Datos inventados.\nconst DATOS_DEMO = "

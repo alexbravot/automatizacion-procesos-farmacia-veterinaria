@@ -1,6 +1,6 @@
-# Automatización de compras y caja para una tienda
+# Automatización de procesos para una farmacia veterinaria
 
-Demo del sistema que diseñé para una tienda de mascotas en Lima. Convierte tareas que se repetían a diario en herramientas que cualquier persona del equipo puede usar.
+Demo del sistema que diseñé para una farmacia veterinaria y tienda de mascotas en Lima. Convierte tareas que se repetían a diario en herramientas que cualquier persona del equipo puede usar.
 
 **[Probar la demo en línea](https://alexbravot.github.io/automatizacion-procesos-farmacia-veterinaria/)**. No hay que instalar nada. Si descargas el proyecto, también puedes abrir `index.html` con doble clic.
 
@@ -10,7 +10,7 @@ Demo del sistema que diseñé para una tienda de mascotas en Lima. Convierte tar
 
 ## El problema
 
-Para hacer un pedido había que revisar el stock producto por producto, calcular cuánto pedir, ver si alcanzaba el dinero y escribirle a cada proveedor. Lo mismo pasaba al comparar la caja con los pagos digitales o los precios con los de la competencia.
+Para hacer un pedido había que revisar el stock producto por producto, calcular cuánto pedir, ver si alcanzaba el dinero y escribirle a cada proveedor. Lo mismo pasaba al comparar la caja con los pagos digitales, los precios con los de la competencia o las publicaciones de redes con lo que de verdad había en stock.
 
 ## Qué hace la demo
 
@@ -20,8 +20,9 @@ Para hacer un pedido había que revisar el stock producto por producto, calcular
 | `alertas.py` | Avisa qué productos importantes están por agotarse |
 | `precios.py` | Compara con la competencia y distingue si conviene subir el precio o negociar el costo |
 | `cruce_caja.py` | Encuentra ventas sin pago, pagos sin venta y montos mal digitados |
+| `redes.py` | Arma el calendario semanal de publicaciones y saca las piezas vencidas, de productos agotados o con un precio que ya cambió |
 
-Los pedidos y el cruce de caja también están en la página web, que acepta tus propios archivos CSV.
+Los cinco están en la página web, que acepta tus propios archivos CSV. La pestaña Redes es una simulación: no se conecta a Facebook ni a Instagram. En el sistema real, un agente prepara las piezas y, después de la aprobación, programa las historias en Meta desde el navegador.
 
 ## Cómo funciona
 
@@ -30,9 +31,10 @@ flowchart LR
     A[Sistema de ventas<br>solo lectura] --> B[Scripts en Python<br>calculan con reglas fijas]
     C[Caja y pagos] --> B
     D[Precios de la competencia] --> B
+    P[Piezas para redes] --> B
     B --> E[Agentes de IA<br>revisan y redactan]
     E --> F{Aprueba<br>una persona}
-    F -- sí --> G[Pedido o cambio de precio]
+    F -- sí --> G[Pedido, precio o publicación]
     F -- no --> H[La corrección<br>se vuelve regla]
     H --> E
 ```

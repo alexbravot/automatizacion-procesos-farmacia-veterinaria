@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Asistente de pedidos y caja</title>
+<title>Asistente para una tienda de mascotas</title>
 <style>
   :root { --tinta:#1d2b2a; --suave:#5b6b69; --linea:#d5dedc; --fondo:#f3f6f5; --papel:#fff; --verde:#0f6b5c; --aviso:#9a4a00; --aviso-f:#fff3e3; }
   * { box-sizing:border-box }
@@ -14,12 +14,12 @@
   header p { margin:6px 0 20px; max-width:62ch }
   h2 { font-size:1.15rem; margin:28px 0 8px }
   h3 { font-size:1rem; margin:0 }
-  nav { display:flex; gap:4px }
+  nav { display:flex; flex-wrap:wrap; gap:4px }
   nav button { background:transparent; color:#fff; border:0; border-radius:6px 6px 0 0; padding:10px 16px; font:inherit; cursor:pointer }
   nav button[aria-selected=true] { background:var(--fondo); color:var(--tinta); font-weight:600 }
   .controles { display:flex; flex-wrap:wrap; gap:16px; align-items:end; margin-top:24px }
   label { display:block; max-width:100%; font-size:.9rem; color:var(--suave) }
-  input[type=number], input[type=file] { display:block; font:inherit; color:var(--tinta); margin-top:4px; padding:7px 9px; border:1px solid #9fb0ad; border-radius:6px; background:var(--papel); max-width:100% }
+  input[type=number], input[type=file], input[type=date] { display:block; font:inherit; color:var(--tinta); margin-top:4px; padding:7px 9px; border:1px solid #9fb0ad; border-radius:6px; background:var(--papel); max-width:100% }
   input[type=number] { width:130px }
   .boton { font:inherit; padding:8px 14px; border-radius:6px; border:1px solid var(--verde); background:var(--papel); color:var(--verde); cursor:pointer }
   .boton.lleno { background:var(--verde); color:#fff }
@@ -35,6 +35,8 @@
   .num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums }
   .aviso { background:var(--aviso-f); color:var(--aviso); border-radius:8px; padding:10px 14px; margin:14px 0 }
   .aprobar { display:flex; gap:10px; align-items:flex-start; color:var(--tinta); font-size:1rem; margin:16px 0 }
+  td input[type=checkbox] { width:20px; height:20px; margin:0 }
+  .estado-ok { color:var(--verde); font-weight:600 }
   .aprobar input { width:20px; height:20px; margin:2px 0 0; flex:none }
   details { margin:14px 0 } summary { cursor:pointer; font-weight:600 }
   footer { color:var(--suave); font-size:.9rem; padding:28px 0 40px }
@@ -43,11 +45,14 @@
 </head>
 <body>
 <header><div>
-  <h1>Asistente de pedidos y caja</h1>
-  <p>Prepara el pedido a proveedores y cruza la caja con los pagos digitales. Los datos de ejemplo son inventados; si subes un archivo, se procesa en tu navegador y no se envía a ningún lado.</p>
+  <h1>Asistente para una tienda de mascotas</h1>
+  <p>Pedidos, alertas de stock, precios, caja y redes sociales. Los datos de ejemplo son inventados; si subes un archivo, se procesa en tu navegador y no se envía a ningún lado.</p>
   <nav role="tablist" aria-label="Herramientas">
     <button role="tab" id="t-pedido" aria-controls="pedido" aria-selected="true">Pedido</button>
+    <button role="tab" id="t-alertas" aria-controls="alertas" aria-selected="false">Alertas</button>
+    <button role="tab" id="t-precios" aria-controls="precios" aria-selected="false">Precios</button>
     <button role="tab" id="t-caja" aria-controls="caja" aria-selected="false">Cruce de caja</button>
+    <button role="tab" id="t-redes" aria-controls="redes" aria-selected="false">Redes</button>
   </nav>
 </div></header>
 <main>
@@ -60,6 +65,33 @@
     </div>
     <div id="error-pedido" class="aviso" role="alert" hidden></div>
     <div id="r-pedido"></div>
+  </section>
+  <section id="alertas" role="tabpanel" aria-labelledby="t-alertas" hidden>
+    <div class="controles">
+      <label>Avisar si queda para (días)<input type="number" id="dias-aviso" min="0" max="60" value="5"></label>
+    </div>
+    <div id="error-alertas" class="aviso" role="alert" hidden></div>
+    <div id="r-alertas"></div>
+  </section>
+  <section id="precios" role="tabpanel" aria-labelledby="t-precios" hidden>
+    <div class="controles">
+      <label>Margen mínimo (%)<input type="number" id="piso" min="1" max="90" value="26"></label>
+      <label>Precios de la competencia (CSV)<input type="file" id="f-competencia" accept=".csv,text/csv"></label>
+    </div>
+    <p>El archivo lleva las columnas <b>codigo</b>, <b>tienda</b> y <b>precio</b>.</p>
+    <div id="error-precios" class="aviso" role="alert" hidden></div>
+    <div id="r-precios"></div>
+  </section>
+  <section id="redes" role="tabpanel" aria-labelledby="t-redes" hidden>
+    <div class="controles">
+      <label>Semana que empieza el<input type="date" id="semana" value="2027-01-04"></label>
+      <label>Máximo por día<input type="number" id="maximo" min="1" max="4" value="4"></label>
+      <label>Tus piezas (CSV)<input type="file" id="f-piezas" accept=".csv,text/csv"></label>
+      <button class="boton" id="plantilla-piezas">Descargar plantilla</button>
+    </div>
+    <p>Es una simulación: aprobar una pieza aquí no publica nada en Facebook ni en Instagram.</p>
+    <div id="error-redes" class="aviso" role="alert" hidden></div>
+    <div id="r-redes"></div>
   </section>
   <section id="caja" role="tabpanel" aria-labelledby="t-caja" hidden>
     <div class="controles">
@@ -88,7 +120,7 @@ function tabla(columnas, filas) {
   const clase = (i) => (columnas[i].startsWith("#") ? "num" : "");
   return el("div", { className: "tabla" }, el("table", {},
     el("thead", {}, el("tr", {}, ...columnas.map((c, i) => el("th", { className: clase(i), scope: "col", textContent: c.replace("#", "") })))),
-    el("tbody", {}, ...filas.map((f) => el("tr", {}, ...f.map((v, i) => el("td", { className: clase(i), textContent: v })))))));
+    el("tbody", {}, ...filas.map((f) => el("tr", {}, ...f.map((v, i) => el("td", { className: clase(i) }, v instanceof Node ? v : String(v))))))));
 }
 function conError(idError, idSalida, fn) {
   $(idError).hidden = true;
@@ -138,6 +170,81 @@ function verPedido() {
   });
 }
 
+function entero(id, min, max, nombre) {
+  const n = Number($(id).value);
+  if ($(id).value === "" || !Number.isInteger(n) || n < min || n > max) throw new Error(`${nombre} debe ser un número entero entre ${min} y ${max}.`);
+  return n;
+}
+
+function verAlertas() {
+  conError("error-alertas", "r-alertas", () => {
+    const alertas = porAgotarse(leerProductos(productos), entero("dias-aviso", 0, 60, "El aviso"));
+    $("r-alertas").replaceChildren(
+      el("p", { className: "resumen", textContent: alertas.length ? `Por agotarse: ${alertas.length} productos.` : "Nada importante está por agotarse." }),
+      alertas.length ? el("div", { className: "bloque" }, tabla(["Producto", "Clase", "#Stock", "Alcanza para", "Proveedor"],
+        alertas.map((a) => [a.producto, a.clase, a.stock, a.stock <= 0 ? "Agotado" : `${a.dias.toFixed(1)} días`, a.proveedor]))) : "",
+      el("details", {}, el("summary", { textContent: "Cómo decide" }),
+        el("p", { textContent: "Usa los mismos productos de la pestaña Pedido. Avisa solo de lo que sostiene la venta (clases A y B) y se vendió en 4 o más de las últimas 12 semanas." })));
+  });
+}
+
+let competencia = DATOS_DEMO.competencia;
+const porciento = (x) => (x * 100).toFixed(1) + " %";
+
+function verPrecios() {
+  conError("error-precios", "r-precios", () => {
+    const filas = compararPrecios(leerProductos(productos), competencia, entero("piso", 1, 90, "El margen mínimo") / 100);
+    if (!filas.length) throw new Error("Ningún código de la competencia coincide con tus productos.");
+    $("r-precios").replaceChildren(
+      el("p", { className: "resumen", textContent: `${filas.filter((f) => f.accion !== "Mantener").length} de ${filas.length} precios necesitan una decisión.` }),
+      el("div", { className: "bloque" }, tabla(["Producto", "#Precio", "#Margen", "#Competencia", "Qué hacer"], filas.map((f) => [
+        f.producto, soles(f.precio), porciento(f.margen), `${soles(f.min)} a ${soles(f.max)}`,
+        f.accion === "Subir" ? `Subir a ${soles(f.propuesto)} (margen ${porciento(f.margenNuevo)})` : f.accion]))),
+      el("details", {}, el("summary", { textContent: "Cómo decide" }),
+        el("p", { textContent: "Si el margen está bajo y todos venden más caro, sube lo justo sin pasar al más barato. Si ya está al precio del mercado y el margen sigue bajo, el problema es el costo de compra: toca negociar. Ningún precio cambia solo." })));
+  });
+}
+
+let piezas = DATOS_DEMO.piezas;
+
+function verRedes() {
+  conError("error-redes", "r-redes", () => {
+    if (!$("semana").value) throw new Error("Elige el día en que empieza la semana.");
+    const r = planificarRedes(leerPiezas(piezas), leerProductos(productos), $("semana").value, entero("maximo", 1, 4, "El máximo por día"));
+    const total = r.calendario.length, unicas = [...new Set(r.calendario.map((c) => c[2]))];
+    const estados = r.calendario.map(() => el("span", { textContent: "Borrador" }));
+    const resumen = el("p", { className: "resumen" });
+    resumen.setAttribute("aria-live", "polite");
+    // Cada cambio de semana, máximo o archivo arma otro calendario, así que hay que aprobar de nuevo.
+    const aprobadas = new Set();
+    const pintar = () => {
+      r.calendario.forEach(([, , p], i) => {
+        estados[i].textContent = aprobadas.has(p) ? "Programada (simulado)" : "Borrador";
+        estados[i].className = aprobadas.has(p) ? "estado-ok" : "";
+      });
+      resumen.textContent = `${total} publicaciones en la semana. Programadas: ${r.calendario.filter((c) => aprobadas.has(c[2])).length}.`;
+    };
+    const check = (p) => {
+      const c = el("input", { type: "checkbox" });
+      c.setAttribute("aria-label", "Aprobar " + p.pieza);
+      c.onchange = () => { c.checked ? aprobadas.add(p) : aprobadas.delete(p); pintar(); };
+      return c;
+    };
+    pintar();
+    const bloque = (titulo, ...t) => el("div", { className: "bloque" }, el("div", { className: "cab" }, el("h3", { textContent: titulo })), tabla(...t));
+    const salida = [resumen];
+    if (r.fuera.length) salida.push(bloque(`No deben salir: ${r.fuera.length}`, ["Pieza", "Motivo"], r.fuera.map(([p, m]) => [p.pieza, m])));
+    if (r.incompletas.length) salida.push(el("div", { className: "aviso" }, el("b", { textContent: "No entraron todas las veces: " }),
+      r.incompletas.map(([p, n]) => `${p.pieza} (${n} de ${p.veces})`).join(", ") + "."));
+    if (total) salida.push(
+      bloque("Aprobar piezas", ["Aprobar", "Pieza", "#Precio", "#Veces"], unicas.map((p) => [check(p), p.pieza, p.precio === null ? "—" : soles(p.precio), r.calendario.filter((c) => c[2] === p).length])),
+      bloque("Calendario", ["Día", "Hora", "Pieza", "Estado"], r.calendario.map(([f, h, p], i) => [fechaCorta(f), h, p.pieza, estados[i]])));
+    salida.push(el("details", {}, el("summary", { textContent: "Cómo decide" }),
+      el("p", { textContent: "Saca las piezas vencidas, las de productos agotados y las que anuncian un precio distinto al de caja. Reparte el resto en los días menos cargados, sin repetir una pieza el mismo día, y empieza por lo que vence antes." })));
+    $("r-redes").replaceChildren(...salida);
+  });
+}
+
 let ventas = DATOS_DEMO.ventas_caja, pagos = DATOS_DEMO.pagos_billetera, subidos = new Set();
 
 function verCaja() {
@@ -159,19 +266,26 @@ function verCaja() {
 }
 
 const alSubir = (id, usar) => ($(id).onchange = async (e) => { const f = e.target.files[0]; if (f) usar(await f.text()); });
-alSubir("f-productos", (t) => { productos = t; verPedido(); });
+alSubir("f-productos", (t) => { productos = t; verPedido(); verAlertas(); verPrecios(); verRedes(); });
+alSubir("f-competencia", (t) => { competencia = t; verPrecios(); });
+alSubir("f-piezas", (t) => { piezas = t; verRedes(); });
 alSubir("f-ventas", (t) => { ventas = t; subidos.add("v"); verCaja(); });
 alSubir("f-pagos", (t) => { pagos = t; subidos.add("p"); verCaja(); });
 $("tope").oninput = $("dias").oninput = verPedido;
-$("plantilla").onclick = () => {
-  const url = URL.createObjectURL(new Blob(["\uFEFF" + DATOS_DEMO.productos], { type: "text/csv" }));
-  el("a", { href: url, download: "plantilla_productos.csv" }).click();
+$("dias-aviso").oninput = verAlertas;
+$("piso").oninput = verPrecios;
+$("semana").oninput = $("maximo").oninput = verRedes;
+const descargar = (id, nombre) => ($(id).onclick = () => {
+  const url = URL.createObjectURL(new Blob(["\uFEFF" + DATOS_DEMO[nombre]], { type: "text/csv" }));
+  el("a", { href: url, download: `plantilla_${nombre}.csv` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+descargar("plantilla", "productos"); descargar("plantilla-piezas", "piezas");
+const PESTANAS = ["pedido", "alertas", "precios", "caja", "redes"];
+for (const n of PESTANAS) $("t-" + n).onclick = () => {
+  for (const m of PESTANAS) { $(m).hidden = m !== n; $("t-" + m).setAttribute("aria-selected", m === n); }
 };
-for (const n of ["pedido", "caja"]) $("t-" + n).onclick = () => {
-  for (const m of ["pedido", "caja"]) { $(m).hidden = m !== n; $("t-" + m).setAttribute("aria-selected", m === n); }
-};
-verPedido(); verCaja();
+verPedido(); verAlertas(); verPrecios(); verCaja(); verRedes();
 </script>
 </body>
 </html>
