@@ -1,6 +1,7 @@
 """Pruebas de las reglas:  python -m unittest discover tests"""
 import sys
 import unittest
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -10,6 +11,7 @@ from automatizacion.comun import leer_productos
 from automatizacion.cruce_caja import cruzar
 from automatizacion.pedidos import armar_pedido, cantidad_a_pedir, mensaje_proveedor
 from automatizacion.precios import analizar
+from automatizacion.redes import planificar
 
 
 def producto(**cambios):
@@ -99,6 +101,39 @@ class CruceDeCaja(unittest.TestCase):
     def test_pago_sin_venta(self):
         r = cruzar([], [mov("Y1", 600, 500)])
         self.assertEqual(len(r["pago_sin_venta"]), 1)
+
+
+class Redes(unittest.TestCase):
+    LUNES = date(2027, 1, 4)
+
+    def pieza(self, **cambios):
+        base = {"id": "R1", "pieza": "Prueba", "codigo": "X1", "precio": 2000,
+                "desde": date(2027, 1, 1), "hasta": date(2027, 1, 31), "veces": 1}
+        return {**base, **cambios}
+
+    def motivos(self, pieza, **prod):
+        r = planificar([pieza], [producto(**{"stock": 5, **prod})], self.LUNES)
+        return [m for _, m in r["fuera"]]
+
+    def test_no_publica_lo_que_no_debe_salir(self):
+        self.assertEqual(self.motivos(self.pieza()), [])
+        self.assertIn("Vencida", self.motivos(self.pieza(hasta=date(2027, 1, 3)))[0])
+        self.assertIn("no empieza", self.motivos(self.pieza(desde=date(2027, 1, 11)))[0])
+        self.assertIn("agotado", self.motivos(self.pieza(), stock=0)[0])
+        self.assertIn("precio", self.motivos(self.pieza(precio=1900))[0])
+        self.assertIn("no está", self.motivos(self.pieza(codigo="ZZ"))[0])
+
+    def test_respeta_el_maximo_y_no_repite_en_el_dia(self):
+        piezas = [self.pieza(id=f"R{i}", veces=7) for i in range(6)]
+        r = planificar(piezas, [producto(stock=5)], self.LUNES, 4)
+        self.assertEqual(len(r["calendario"]), 28)
+        self.assertEqual(len({(f, p["id"]) for f, _, p in r["calendario"]}), 28)
+        self.assertEqual([p["id"] for p, _ in r["incompletas"]], ["R4", "R5"])
+
+    def test_solo_usa_dias_dentro_de_la_vigencia(self):
+        r = planificar([self.pieza(hasta=date(2027, 1, 5), veces=4)], [producto(stock=5)], self.LUNES)
+        self.assertEqual([f.day for f, _, _ in r["calendario"]], [4, 5])
+        self.assertEqual(r["incompletas"][0][1], 2)
 
 
 if __name__ == "__main__":
